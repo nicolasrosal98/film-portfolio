@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#05070b" />
+    <title>Film Portfolio — Viewfinder</title>
+    <meta
+      name="description"
+      content="A scroll-driven three.js portfolio template framed as a camera viewfinder."
+    />
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23090c12'/%3E%3Ccircle cx='16' cy='16' r='7' fill='none' stroke='%23ff5b2e' stroke-width='2'/%3E%3C/svg%3E" />
+  </head>
+  <body>
+    <!-- WebGL viewport. Fixed; the page scrolls behind it. -->
+    <canvas id="viewport"></canvas>
+
+    <!-- Drives native scrolling (and therefore trackpad + touch inertia). -->
+    <div id="scroll-track" aria-hidden="true"></div>
+
+    <!-- ── Viewfinder overlay ─────────────────────────────────────────── -->
+    <div id="hud" class="hud">
+      <div class="matte matte--top"></div>
+      <div class="matte matte--bottom"></div>
+
+      <div class="hud__frame">
+        <span class="bracket bracket--tl"></span>
+        <span class="bracket bracket--tr"></span>
+        <span class="bracket bracket--bl"></span>
+        <span class="bracket bracket--br"></span>
+
+        <!-- Centre reticle + autofocus box -->
+        <div class="reticle">
+          <span class="reticle__tick reticle__tick--h"></span>
+          <span class="reticle__tick reticle__tick--v"></span>
+        </div>
+        <div class="focus-box" id="focus-box">
+          <span></span><span></span><span></span><span></span>
+          <em class="focus-box__state" id="focus-state">AF</em>
+        </div>
+
+        <!-- Top row -->
+        <div class="hud__row hud__row--top">
+          <div class="hud__cluster">
+            <span class="rec"><i></i>REC</span>
+            <span class="mono" id="timecode">00:00:00:00</span>
+          </div>
+          <div class="hud__cluster hud__cluster--right">
+            <span class="mono dim">4K · 24 FPS · LOG-C</span>
+            <span class="battery"><i style="width: 78%"></i></span>
+            <span class="mono dim" id="card">CARD A · 412 GB</span>
+          </div>
+        </div>
+
+        <!-- Current section, mirrored opposite the marker list -->
+        <div class="clip" id="clip">
+          <h2 class="clip__title" id="clip-title"></h2>
+          <p class="clip__sub mono" id="clip-sub"></p>
+        </div>
+
+        <!-- Section marker list, doubles as navigation -->
+        <nav class="markers" id="markers" aria-label="Sections"></nav>
+
+        <!-- Bottom row -->
+        <div class="hud__row hud__row--bottom">
+          <div class="hud__cluster">
+            <span class="mono" id="lens">35mm</span>
+            <span class="mono dim">T2.8</span>
+            <span class="mono dim">ISO 800</span>
+            <span class="mono dim">1/48</span>
+            <span class="mono dim">3200K</span>
+          </div>
+          <div class="hud__cluster hud__cluster--right">
+            <span class="mono dim" id="focus-distance">FOCUS 12.0 m</span>
+            <span class="meters"><i></i><i></i></span>
+          </div>
+        </div>
+
+        <!-- Real, clickable links for the end card -->
+        <div class="endcard" id="endcard"></div>
+
+        <!-- Subject readout, appears on hover -->
+        <div class="subject" id="subject"><span></span></div>
+
+        <!-- Progress / film gate -->
+        <div class="progress">
+          <div class="progress__bar"><i id="progress-fill"></i></div>
+          <div class="progress__label mono dim"><span id="progress-pct">00</span>%</div>
+        </div>
+
+        <div class="hint" id="hint">
+          <span class="mono">SCROLL TO ROLL</span>
+          <svg viewBox="0 0 16 26" width="16" height="26" aria-hidden="true">
+            <rect x="1" y="1" width="14" height="24" rx="7" fill="none" stroke="currentColor" stroke-width="1.3" />
+            <circle class="hint__dot" cx="8" cy="8" r="1.7" fill="currentColor" />
+          </svg>
+        </div>
+      </div>
+    </div>
+
+    <!-- ── Boot screen ────────────────────────────────────────────────── -->
+    <div id="boot" class="boot">
+      <div class="boot__inner">
+        <div class="boot__mark">
+          <span></span><span></span><span></span>
+        </div>
+        <p class="mono boot__status" id="boot-status">CALIBRATING SENSOR</p>
+        <div class="boot__bar"><i id="boot-fill"></i></div>
+      </div>
+    </div>
+
+    <noscript>
+      <div class="noscript">
+        This portfolio is rendered with WebGL and needs JavaScript enabled.
+      </div>
+    </noscript>
+
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

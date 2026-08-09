@@ -1,0 +1,740 @@
+/* ───────────────────────────────────────────────────────────────────────────
+   Viewfinder overlay.
+   Everything here is DOM rather than in-scene text: it stays pixel-crisp at
+   any resolution and remains selectable/clickable for navigation.
+   ─────────────────────────────────────────────────────────────────────────── */
+
+:root {
+  --bg: #05070b;
+  --ink: #e8eef7;
+  --accent: #ff5b2e;
+  --dim: rgba(232, 238, 247, 0.42);
+  --line: rgba(232, 238, 247, 0.22);
+  --mono: ui-monospace, 'SF Mono', SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace;
+
+  /* Set from JS: height of one letterbox bar. */
+  --matte: 8vh;
+  /* Inset of the HUD chrome from the frame edge. */
+  --pad: clamp(14px, 2.4vw, 34px);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--mono);
+  -webkit-font-smoothing: antialiased;
+  overscroll-behavior-y: none;
+}
+
+body {
+  /* The scroll track supplies the height; nothing else may add width. */
+  overflow-x: hidden;
+  cursor: crosshair;
+}
+
+#viewport {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  z-index: 0;
+}
+
+#scroll-track {
+  position: relative;
+  width: 100%;
+  pointer-events: none;
+  z-index: 1;
+}
+
+.mono {
+  font-family: var(--mono);
+  font-size: clamp(9px, 0.78vw, 12px);
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.dim {
+  color: var(--dim);
+}
+
+/* ── Frame & mattes ──────────────────────────────────────────────────────── */
+
+.hud {
+  position: fixed;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.6s ease 0.1s;
+}
+
+.hud.is-live {
+  opacity: 1;
+}
+
+.hud.is-hidden {
+  opacity: 0;
+  transition: opacity 0.25s ease;
+}
+
+.matte {
+  position: fixed;
+  left: 0;
+  right: 0;
+  height: var(--matte);
+  background: #000;
+  z-index: 4;
+  transition: height 1.5s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.matte--top {
+  top: 0;
+}
+.matte--bottom {
+  bottom: 0;
+}
+
+/* Before the boot sequence finishes the mattes are closed, like a shutter. */
+body:not(.is-rolling) .matte {
+  height: 50vh;
+}
+
+.hud__frame {
+  position: fixed;
+  top: var(--matte);
+  bottom: var(--matte);
+  left: 0;
+  right: 0;
+  padding: var(--pad);
+  z-index: 5;
+}
+
+/* ── Corner brackets ─────────────────────────────────────────────────────── */
+
+.bracket {
+  position: absolute;
+  width: clamp(18px, 2.2vw, 30px);
+  height: clamp(18px, 2.2vw, 30px);
+  border: 1.5px solid var(--line);
+}
+
+.bracket--tl {
+  top: var(--pad);
+  left: var(--pad);
+  border-right: 0;
+  border-bottom: 0;
+}
+.bracket--tr {
+  top: var(--pad);
+  right: var(--pad);
+  border-left: 0;
+  border-bottom: 0;
+}
+.bracket--bl {
+  bottom: var(--pad);
+  left: var(--pad);
+  border-right: 0;
+  border-top: 0;
+}
+.bracket--br {
+  bottom: var(--pad);
+  right: var(--pad);
+  border-left: 0;
+  border-top: 0;
+}
+
+/* ── Centre reticle + AF box ─────────────────────────────────────────────── */
+
+.reticle {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 26px;
+  height: 26px;
+}
+
+.reticle__tick {
+  position: absolute;
+  background: rgba(232, 238, 247, 0.5);
+}
+
+.reticle__tick--h {
+  top: 50%;
+  left: 0;
+  width: 100%;
+  height: 1px;
+}
+
+.reticle__tick--v {
+  left: 50%;
+  top: 0;
+  height: 100%;
+  width: 1px;
+}
+
+.focus-box {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: clamp(120px, 15vw, 210px);
+  height: clamp(80px, 10vw, 140px);
+  transform: translate(-50%, -50%) scale(1);
+  transition: transform 0.5s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.focus-box.is-hunting {
+  transform: translate(-50%, -50%) scale(1.22);
+}
+
+.focus-box > span {
+  position: absolute;
+  width: 12px;
+  height: 12px;
+  border: 1.5px solid var(--dim);
+  transition: border-color 0.3s ease;
+}
+
+.focus-box.is-hunting > span {
+  border-color: var(--accent);
+}
+
+.focus-box > span:nth-child(1) {
+  top: 0;
+  left: 0;
+  border-right: 0;
+  border-bottom: 0;
+}
+.focus-box > span:nth-child(2) {
+  top: 0;
+  right: 0;
+  border-left: 0;
+  border-bottom: 0;
+}
+.focus-box > span:nth-child(3) {
+  bottom: 0;
+  left: 0;
+  border-right: 0;
+  border-top: 0;
+}
+.focus-box > span:nth-child(4) {
+  bottom: 0;
+  right: 0;
+  border-left: 0;
+  border-top: 0;
+}
+
+.focus-box__state {
+  position: absolute;
+  bottom: -20px;
+  left: 0;
+  font-size: 9px;
+  font-style: normal;
+  letter-spacing: 0.2em;
+  color: var(--dim);
+}
+
+.focus-box.is-hunting .focus-box__state {
+  color: var(--accent);
+}
+
+/* ── Top / bottom info rows ──────────────────────────────────────────────── */
+
+.hud__row {
+  position: absolute;
+  left: calc(var(--pad) + clamp(26px, 3vw, 40px));
+  right: calc(var(--pad) + clamp(26px, 3vw, 40px));
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+}
+
+.hud__row--top {
+  top: calc(var(--pad) + 2px);
+}
+
+.hud__row--bottom {
+  bottom: calc(var(--pad) + 2px);
+}
+
+.hud__cluster {
+  display: flex;
+  align-items: center;
+  gap: clamp(10px, 1.4vw, 22px);
+  min-width: 0;
+}
+
+.hud__cluster--right {
+  justify-content: flex-end;
+}
+
+.rec {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--accent);
+  font-size: clamp(9px, 0.78vw, 12px);
+  letter-spacing: 0.18em;
+}
+
+.rec i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+  animation: blink 1.6s steps(1, end) infinite;
+}
+
+@keyframes blink {
+  0%,
+  55% {
+    opacity: 1;
+  }
+  56%,
+  100% {
+    opacity: 0.15;
+  }
+}
+
+.battery {
+  display: inline-block;
+  width: 26px;
+  height: 11px;
+  border: 1.5px solid var(--dim);
+  padding: 1.5px;
+  position: relative;
+}
+
+.battery::after {
+  content: '';
+  position: absolute;
+  right: -4px;
+  top: 3px;
+  width: 2px;
+  height: 5px;
+  background: var(--dim);
+}
+
+.battery i {
+  display: block;
+  height: 100%;
+  background: var(--dim);
+}
+
+.meters {
+  display: inline-flex;
+  flex-direction: column;
+  gap: 2px;
+  width: clamp(34px, 4vw, 54px);
+}
+
+.meters i {
+  height: 3px;
+  background: rgba(232, 238, 247, 0.16);
+  position: relative;
+  overflow: hidden;
+}
+
+.meters i::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, var(--accent), #ffd9b0);
+  transform-origin: left;
+  transform: scaleX(var(--level, 0.3));
+  transition: transform 0.12s linear;
+}
+
+/* ── Section markers ─────────────────────────────────────────────────────── */
+
+.markers {
+  position: absolute;
+  right: calc(var(--pad) + clamp(26px, 3vw, 40px));
+  top: 50%;
+  transform: translateY(-50%);
+  display: flex;
+  flex-direction: column;
+  gap: clamp(8px, 1.1vh, 15px);
+  pointer-events: auto;
+  text-align: right;
+}
+
+.marker {
+  appearance: none;
+  background: none;
+  border: 0;
+  padding: 2px 0;
+  color: var(--dim);
+  font-family: var(--mono);
+  font-size: clamp(9px, 0.78vw, 12px);
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 9px;
+  transition: color 0.3s ease;
+}
+
+.marker::after {
+  content: '';
+  width: 16px;
+  height: 1.5px;
+  background: currentColor;
+  transition: width 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.marker:hover {
+  color: var(--ink);
+}
+
+.marker.is-active {
+  color: var(--accent);
+}
+
+.marker.is-active::after {
+  width: 30px;
+}
+
+/* ── Current section ─────────────────────────────────────────────────────── */
+
+/* Section headings live here rather than in the 3D scene: they stay legible at
+   any viewport, always clear the 2.39 matte, and never clip on the frame edge
+   the way a world-space placard does when the camera pans past it. */
+.clip {
+  position: absolute;
+  left: calc(var(--pad) + clamp(26px, 3vw, 40px));
+  top: 50%;
+  transform: translateY(-50%) translateX(-8px);
+  max-width: min(34vw, 380px);
+  opacity: 0;
+  transition: opacity 0.55s ease, transform 0.55s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.clip.is-on {
+  opacity: 1;
+  transform: translateY(-50%) translateX(0);
+}
+
+.clip__title {
+  margin: 0;
+  font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif;
+  font-size: clamp(22px, 3vw, 46px);
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  line-height: 1;
+  text-transform: uppercase;
+  color: var(--ink);
+}
+
+.clip__sub {
+  margin: 10px 0 0;
+  color: var(--accent);
+  white-space: normal;
+}
+
+.clip::before {
+  content: '';
+  display: block;
+  width: 30px;
+  height: 1.5px;
+  background: var(--accent);
+  margin-bottom: 14px;
+}
+
+/* ── End card links ──────────────────────────────────────────────────────── */
+
+/* The end card's text is painted into the 3D plate, but its links have to be
+   real anchors — so they are focusable, keyboard-reachable and openable. */
+.endcard {
+  position: absolute;
+  left: 50%;
+  bottom: clamp(78px, 13vh, 140px);
+  transform: translateX(-50%);
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: clamp(14px, 2.4vw, 34px);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.5s ease;
+}
+
+.endcard.is-on {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.endcard a {
+  color: var(--accent);
+  text-decoration: none;
+  border-bottom: 1px solid transparent;
+  padding-bottom: 2px;
+  transition: border-color 0.3s ease, color 0.3s ease;
+}
+
+.endcard a:hover,
+.endcard a:focus-visible {
+  color: var(--ink);
+  border-bottom-color: var(--ink);
+}
+
+/* ── Subject readout ─────────────────────────────────────────────────────── */
+
+.subject {
+  position: absolute;
+  left: 50%;
+  bottom: clamp(58px, 9vh, 96px);
+  transform: translateX(-50%) translateY(6px);
+  opacity: 0;
+  transition: opacity 0.25s ease, transform 0.25s ease;
+  border: 1px solid var(--line);
+  background: rgba(5, 7, 11, 0.55);
+  backdrop-filter: blur(6px);
+  padding: 6px 12px;
+  font-size: clamp(9px, 0.78vw, 12px);
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.subject.is-on {
+  opacity: 1;
+  transform: translateX(-50%) translateY(0);
+}
+
+/* ── Progress ────────────────────────────────────────────────────────────── */
+
+.progress {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: calc(var(--pad) + 2px);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: min(30vw, 260px);
+}
+
+.progress__bar {
+  flex: 1;
+  height: 1.5px;
+  background: rgba(232, 238, 247, 0.16);
+  position: relative;
+}
+
+.progress__bar i {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 0%;
+  background: var(--accent);
+}
+
+/* ── Scroll hint ─────────────────────────────────────────────────────────── */
+
+.hint {
+  position: absolute;
+  left: 50%;
+  bottom: clamp(64px, 11vh, 120px);
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  color: var(--dim);
+  transition: opacity 0.6s ease;
+}
+
+.hint.is-gone {
+  opacity: 0;
+}
+
+.hint__dot {
+  animation: drop 2s cubic-bezier(0.65, 0, 0.35, 1) infinite;
+}
+
+@keyframes drop {
+  0% {
+    transform: translateY(0);
+    opacity: 0;
+  }
+  25% {
+    opacity: 1;
+  }
+  70% {
+    transform: translateY(8px);
+    opacity: 0;
+  }
+  100% {
+    transform: translateY(8px);
+    opacity: 0;
+  }
+}
+
+/* ── Boot screen ─────────────────────────────────────────────────────────── */
+
+.boot {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  background: #000;
+  display: grid;
+  place-items: center;
+  transition: opacity 0.8s ease, visibility 0.8s;
+}
+
+.boot.is-done {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.boot__inner {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 18px;
+  width: min(76vw, 300px);
+}
+
+.boot__mark {
+  display: flex;
+  gap: 6px;
+}
+
+.boot__mark span {
+  width: 26px;
+  height: 3px;
+  background: var(--accent);
+  animation: pulse 1.2s ease-in-out infinite;
+}
+
+.boot__mark span:nth-child(2) {
+  animation-delay: 0.15s;
+}
+.boot__mark span:nth-child(3) {
+  animation-delay: 0.3s;
+}
+
+@keyframes pulse {
+  0%,
+  100% {
+    opacity: 0.2;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+.boot__status {
+  margin: 0;
+  color: var(--dim);
+}
+
+.boot__bar {
+  width: 100%;
+  height: 1.5px;
+  background: rgba(232, 238, 247, 0.15);
+}
+
+.boot__bar i {
+  display: block;
+  height: 100%;
+  width: 0%;
+  background: var(--ink);
+  transition: width 0.3s ease;
+}
+
+.boot__enter {
+  appearance: none;
+  background: none;
+  border: 1px solid var(--line);
+  color: var(--ink);
+  padding: 10px 20px;
+  cursor: pointer;
+  letter-spacing: 0.2em;
+  transition: border-color 0.3s ease, color 0.3s ease;
+}
+
+.boot__enter:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.noscript {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  text-align: center;
+  background: #000;
+  z-index: 20;
+}
+
+/* ── Responsive & accessibility ──────────────────────────────────────────── */
+
+@media (max-width: 720px) {
+  .hud__row--top .hud__cluster--right .dim:first-child,
+  #card {
+    display: none;
+  }
+
+  .hud__row--bottom .hud__cluster .dim:nth-child(4),
+  .hud__row--bottom .hud__cluster .dim:nth-child(5) {
+    display: none;
+  }
+
+  .markers {
+    gap: 10px;
+  }
+
+  /* Out of the middle of the frame, where the artwork is. */
+  .clip {
+    max-width: 60vw;
+    top: calc(var(--pad) + 28px);
+    transform: none;
+  }
+
+  .clip.is-on {
+    transform: none;
+  }
+
+  .clip__sub {
+    margin-top: 7px;
+  }
+
+  /* Centred, the progress bar lands straight on top of the lens and focus
+     readouts once the frame is this narrow. Span it above the row instead. */
+  .progress {
+    left: calc(var(--pad) + clamp(26px, 3vw, 40px));
+    right: calc(var(--pad) + clamp(26px, 3vw, 40px));
+    width: auto;
+    transform: none;
+    bottom: calc(var(--pad) + 24px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rec i,
+  .hint__dot,
+  .boot__mark span {
+    animation: none;
+  }
+
+  .matte {
+    transition: none;
+  }
+}
